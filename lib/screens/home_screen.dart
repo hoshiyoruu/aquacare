@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:fl_chart/fl_chart.dart';
-import '../services/auth_service.dart';
+import '../models/farm.dart';
+import 'farm_details_screen.dart';
+import '../widgets/water_background.dart';
 
 class HomeScreen extends StatefulWidget {
   final User user;
@@ -13,370 +14,328 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final AuthService _authService = AuthService();
+  final List<Farm> _farms = sampleFarms;
 
-  // Color Palette
-  static const Color darkNavy = Color(0xFF03045E);
-  static const Color primaryOcean = Color(0xFF0077B6);
-  static const Color aquaBlue = Color(0xFF00B4D8);
-  static const Color softBackground = Color(0xFFF4F9FC);
+  String get _firstName {
+    final name = widget.user.displayName?.trim();
+    if (name != null && name.isNotEmpty) return name.split(' ').first;
+    return widget.user.email?.split('@').first ?? 'there';
+  }
 
-  // Sensor telemetry data mapping for Aquacare+
-  final Map<String, DynamicMetric> _metrics = {
-    'dissolved_oxygen': DynamicMetric(
-      title: 'Dissolved Oxygen',
-      value: '0',
-      unit: 'µg/m³',
-      lastUpdate: 'Last update 5d ago',
-      color: const Color(0xFF2ECC71),
-      icon: Icons.science_outlined,
-    ),
-    'electrical_conductivity': DynamicMetric(
-      title: 'Electrical Conductivity',
-      value: '399',
-      unit: 'µS/cm',
-      lastUpdate: 'Last update 5d ago',
-      color: const Color(0xFFC0392B),
-      icon: Icons.bolt_outlined,
-    ),
-    'ambient_humidity': DynamicMetric(
-      title: 'Ambient Humidity',
-      value: '59',
-      unit: '%',
-      lastUpdate: 'Last update 5d ago',
-      color: primaryOcean,
-      icon: Icons.water_outlined,
-    ),
-    'ph_level': DynamicMetric(
-      title: 'pH Level',
-      value: '4.99',
-      unit: 'pH',
-      lastUpdate: 'Last update 5d ago',
-      color: const Color(0xFF00A896),
-      icon: Icons.speed_outlined,
-    ),
-    'ambient_temp': DynamicMetric(
-      title: 'Ambient Temperature',
-      value: '23',
-      unit: '°C',
-      lastUpdate: 'Last update 5d ago',
-      color: const Color(0xFF8E44AD),
-      icon: Icons.thermostat_outlined,
-    ),
-    'water_temp': DynamicMetric(
-      title: 'Water Temperature',
-      value: '16.5',
-      unit: '°C',
-      lastUpdate: 'Last update 5d ago',
-      color: aquaBlue,
-      icon: Icons.water_drop_outlined,
-    ),
-  };
+  List<Farm> get _alertFarms =>
+      _farms.where((f) => f.status != FarmStatus.safe).toList();
+
+  int _count(FarmStatus status) =>
+      _farms.where((f) => f.status == status).length;
+
+  /// Card style with a darker, more obvious shadow.
+  /// Tweak alpha / blurRadius / offset below to adjust the shadow.
+  BoxDecoration _cardDecoration() {
+    return BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.darkNavy.withValues(alpha: 0.22), // darkness
+          blurRadius: 16, // softness
+          spreadRadius: 1, // size
+          offset: const Offset(0, 6), // how far it sits below the card
+        ),
+      ],
+    );
+  }
+
+  void _openFarm(Farm farm) {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => FarmDetailsScreen(farm: farm)),
+    );
+  }
+
+  void _showNotifications() {
+    showModalBottomSheet(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            if (_alertFarms.isEmpty)
+              const ListTile(title: Text('No alerts')),
+            for (final farm in _alertFarms)
+              ListTile(
+                leading: Icon(farm.status.icon, color: farm.status.color),
+                title: Text('${farm.name}: ${farm.status.label}'),
+                subtitle: Text(farm.status.message),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openFarm(farm);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    bool isWideScreen = MediaQuery.of(context).size.width > 800;
-
     return Scaffold(
-      backgroundColor: softBackground,
-      appBar: AppBar(
-        backgroundColor: darkNavy,
-        elevation: 0,
-        title: Row(
-          children: [
-            // LOGO PLACEHOLDER IN APPBAR
-            // Replace Icon with Image.asset('assets/logo.png', height: 26) when ready
-            Container(
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.water_drop_rounded,
-                color: aquaBlue,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 10),
-            RichText(
-              text: const TextSpan(
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      backgroundColor: AppColors.softBackground,
+      body: WaterBackground(
+        child: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Column(
                 children: [
-                  TextSpan(text: 'Aquacare', style: TextStyle(color: Colors.white)),
-                  TextSpan(text: '+', style: TextStyle(color: aquaBlue)),
-                  TextSpan(
-                    text: ' Dashboard',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.normal,
-                      fontSize: 15,
+                  // Fixed header: stays on screen while the content scrolls
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: _buildHeader(),
+                  ),
+                  // Scrollable content
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                      children: [
+                        Text(
+                          'Welcome, $_firstName! 👋',
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.darkNavy,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Showing sample data (not live yet)',
+                          style: TextStyle(
+                              fontSize: 12, color: Colors.grey.shade600),
+                        ),
+                        const SizedBox(height: 20),
+                        _sectionTitle('Overview'),
+                        const SizedBox(height: 12),
+                        _buildOverview(),
+                        const SizedBox(height: 24),
+                        _sectionTitle('Farms Overview'),
+                        const SizedBox(height: 12),
+                        for (final farm in _farms) ...[
+                          _buildFarmCard(farm),
+                          const SizedBox(height: 20),
+                        ],
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Row(
+      children: [
+        Expanded(
+          child: Image.asset(
+            'assets/images/aquacare_logo.png',
+            height: 46,
+            fit: BoxFit.contain,
+            alignment: Alignment.centerLeft,
+            // Text fallback if the logo file is not found
+            errorBuilder: (_, __, ___) => const Text(
+              'AQUACARE+',
+              textAlign: TextAlign.left,
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: AppColors.primaryOcean,
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          onPressed: _showNotifications,
+          tooltip: 'Notifications',
+          icon: Badge(
+            isLabelVisible: _alertFarms.isNotEmpty,
+            label: Text('${_alertFarms.length}'),
+            child: const Icon(Icons.notifications_none_rounded,
+                size: 30, color: AppColors.darkNavy),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _sectionTitle(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.bold,
+        color: AppColors.darkNavy,
+      ),
+    );
+  }
+
+  Widget _buildOverview() {
+    return Column(
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _overviewCard('Total Farms', _farms.length,
+                  Icons.set_meal_outlined, AppColors.primaryOcean),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: _statusCard(FarmStatus.danger)),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.download_rounded, color: Colors.white),
-            onPressed: () {},
-            tooltip: 'Export Data',
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout_rounded, color: Colors.white),
-            onPressed: () => _authService.signOut(),
-            tooltip: 'Logout',
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: isWideScreen
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(flex: 5, child: _buildMetricsGrid(crossAxisCount: 2)),
-                  const SizedBox(width: 16),
-                  Expanded(flex: 6, child: _buildRealtimeChartCard()),
-                ],
-              )
-            : Column(
-                children: [
-                  _buildMetricsGrid(crossAxisCount: 2),
-                  const SizedBox(height: 16),
-                  _buildRealtimeChartCard(),
-                ],
-              ),
-      ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(child: _statusCard(FarmStatus.caution)),
+            const SizedBox(width: 12),
+            Expanded(child: _statusCard(FarmStatus.safe)),
+          ],
+        ),
+      ],
     );
   }
 
-  // 6 Metric Display Cards
-  Widget _buildMetricsGrid({required int crossAxisCount}) {
-    return GridView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: crossAxisCount,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 1.4,
-      ),
-      itemCount: _metrics.length,
-      itemBuilder: (context, index) {
-        final key = _metrics.keys.elementAt(index);
-        final item = _metrics[key]!;
-        return _buildMetricCard(item);
-      },
-    );
+  Widget _statusCard(FarmStatus status) {
+    return _overviewCard(
+        status.label, _count(status), status.icon, status.color);
   }
 
-  Widget _buildMetricCard(DynamicMetric metric) {
+  Widget _overviewCard(String label, int count, IconData icon, Color color) {
     return Container(
-      padding: const EdgeInsets.all(14.0),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: primaryOcean.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      padding: const EdgeInsets.all(14),
+      decoration: _cardDecoration(),
+      child: Row(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(metric.icon, color: metric.color, size: 26),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      metric.title,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: darkNavy,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      metric.lastUpdate,
-                      style: TextStyle(fontSize: 10, color: Colors.grey.shade500),
-                    ),
-                  ],
+          Icon(icon, color: color, size: 34),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600, color: color),
                 ),
-              ),
-            ],
-          ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                metric.value,
-                style: TextStyle(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: metric.color,
+                Text(
+                  '$count',
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.darkNavy,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                metric.unit,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: metric.color,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  // Realtime Chart Widget
-  Widget _buildRealtimeChartCard() {
+  Widget _buildFarmCard(Farm farm) {
+    final metrics = farm.metrics;
+
     return Container(
-      padding: const EdgeInsets.all(16.0),
-      height: 480,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: primaryOcean.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
+      padding: const EdgeInsets.all(14),
+      decoration: _cardDecoration(),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Realtime Data Monitoring',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: darkNavy,
-                    ),
+              _sectionTitle(farm.name),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                decoration: BoxDecoration(
+                  color: farm.status.color,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  farm.status.label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
                   ),
-                  Text(
-                    'Realtime - last 2 minutes',
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
-                  ),
-                ],
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _legendItem('Humidity', primaryOcean),
-                    const SizedBox(width: 6),
-                    _legendItem('Ambient Temp', const Color(0xFFC0392B)),
-                    const SizedBox(width: 6),
-                    _legendItem('Water pH', const Color(0xFF00A896)),
-                    const SizedBox(width: 6),
-                    _legendItem('Water Temp', aquaBlue),
-                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 24),
-          Expanded(
-            child: LineChart(
-              LineChartData(
-                gridData: FlGridData(
-                  show: true,
-                  drawVerticalLine: true,
-                  getDrawingHorizontalLine: (val) => FlLine(
-                    color: Colors.grey.shade200,
-                    strokeWidth: 1,
-                  ),
-                  getDrawingVerticalLine: (val) => FlLine(
-                    color: Colors.grey.shade200,
-                    strokeWidth: 1,
+          const SizedBox(height: 12),
+          // 8 parameters: 2 columns x 4 rows
+          for (int i = 0; i < metrics.length; i += 2) ...[
+            Row(
+              children: [
+                Expanded(child: _sensorTile(metrics[i])),
+                const SizedBox(width: 10),
+                Expanded(child: _sensorTile(metrics[i + 1])),
+              ],
+            ),
+            const SizedBox(height: 10),
+          ],
+          _buildAlertBanner(farm),
+        ],
+      ),
+    );
+  }
+
+  Widget _sensorTile(SensorMetric metric) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(metric.icon, color: metric.color, size: 18),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  metric.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.darkNavy,
                   ),
                 ),
-                titlesData: FlTitlesData(
-                  rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                  bottomTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 22,
-                      getTitlesWidget: (value, meta) {
-                        final times = ['19:54:45', '19:55', '19:55:15', '19:55:30', '19:55:45', '19:56'];
-                        int index = value.toInt();
-                        if (index >= 0 && index < times.length) {
-                          return Text(times[index], style: const TextStyle(fontSize: 9, color: Colors.grey));
-                        }
-                        return const Text('');
-                      },
-                    ),
-                  ),
-                  leftTitles: AxisTitles(
-                    sideTitles: SideTitles(
-                      showTitles: true,
-                      reservedSize: 30,
-                      getTitlesWidget: (val, meta) => Text(
-                        '${val.toInt()}',
-                        style: const TextStyle(fontSize: 10, color: Colors.grey),
-                      ),
-                    ),
-                  ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text.rich(
+              TextSpan(
+                text: metric.displayValue,
+                style: TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.bold,
+                  color: metric.color,
                 ),
-                borderData: FlBorderData(
-                  show: true,
-                  border: Border.all(color: Colors.grey.shade300),
-                ),
-                minX: 0,
-                maxX: 5,
-                minY: 0,
-                maxY: 60,
-                lineBarsData: [
-                  LineChartBarData(
-                    spots: const [FlSpot(0, 59), FlSpot(1, 59), FlSpot(2, 59), FlSpot(3, 59), FlSpot(4, 59), FlSpot(5, 59)],
-                    isCurved: true,
-                    color: primaryOcean,
-                    barWidth: 2,
-                    dotData: const FlDotData(show: false),
-                  ),
-                  LineChartBarData(
-                    spots: const [FlSpot(0, 23), FlSpot(1, 23), FlSpot(2, 23), FlSpot(3, 23), FlSpot(4, 23), FlSpot(5, 23)],
-                    isCurved: true,
-                    color: const Color(0xFFC0392B),
-                    barWidth: 2,
-                    dotData: const FlDotData(show: false),
-                  ),
-                  LineChartBarData(
-                    spots: const [FlSpot(0, 16.5), FlSpot(1, 16.5), FlSpot(2, 16.5), FlSpot(3, 16.5), FlSpot(4, 16.5), FlSpot(5, 16.5)],
-                    isCurved: true,
-                    color: aquaBlue,
-                    barWidth: 2,
-                    dotData: const FlDotData(show: false),
+                children: [
+                  TextSpan(
+                    text: ' ${metric.unit}',
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ],
               ),
@@ -387,31 +346,37 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _legendItem(String name, Color color) {
-    return Row(
-      children: [
-        Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
-        const SizedBox(width: 4),
-        Text(name, style: TextStyle(fontSize: 10, color: Colors.grey.shade700)),
-      ],
+  Widget _buildAlertBanner(Farm farm) {
+    final color = farm.status.color;
+
+    return Material(
+      color: color.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(color: color.withValues(alpha: 0.4)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => _openFarm(farm),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            children: [
+              Icon(farm.status.icon, color: color),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  farm.status.message,
+                  style: const TextStyle(
+                      fontSize: 12, color: AppColors.darkNavy),
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  color: AppColors.darkNavy),
+            ],
+          ),
+        ),
+      ),
     );
   }
-}
-
-class DynamicMetric {
-  final String title;
-  final String value;
-  final String unit;
-  final String lastUpdate;
-  final Color color;
-  final IconData icon;
-
-  DynamicMetric({
-    required this.title,
-    required this.value,
-    required this.unit,
-    required this.lastUpdate,
-    required this.color,
-    required this.icon,
-  });
 }

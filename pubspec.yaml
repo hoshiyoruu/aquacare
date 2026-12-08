@@ -12,6 +12,8 @@ dependencies:
   firebase_core: ^2.30.0
   firebase_auth: ^4.19.0
   fl_chart: ^0.68.0
+  pdf: ^3.13.1
+  printing: ^5.13.1
 
 dev_dependencies:
   flutter_test:
@@ -20,3 +22,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/images/aquacare_logo.png
