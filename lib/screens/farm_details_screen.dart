@@ -158,7 +158,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
             style: const TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.bold,
-              color: _blue,
+              color: _navy,
             ),
           ),
         ),

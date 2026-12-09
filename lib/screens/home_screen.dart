@@ -4,6 +4,7 @@ import '../models/farm.dart';
 import 'farm_details_screen.dart';
 import '../widgets/water_background.dart';
 
+
 class HomeScreen extends StatefulWidget {
   final User user;
 
@@ -33,7 +34,7 @@ class _HomeScreenState extends State<HomeScreen> {
   BoxDecoration _cardDecoration() {
     return BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(25),
       boxShadow: [
         BoxShadow(
           color: AppColors.darkNavy.withValues(alpha: 0.22), // darkness
@@ -139,21 +140,39 @@ class _HomeScreenState extends State<HomeScreen> {
     return Row(
       children: [
         Expanded(
-          child: Image.asset(
-            'assets/images/aquacare_logo.png',
-            height: 46,
-            fit: BoxFit.contain,
-            alignment: Alignment.centerLeft,
-            // Text fallback if the logo file is not found
-            errorBuilder: (_, __, ___) => const Text(
-              'AQUACARE+',
-              textAlign: TextAlign.left,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.bold,
-                color: AppColors.primaryOcean,
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: const BoxDecoration(
+                  color: Color(0xFFE0F7FA),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.water_drop_rounded,
+                  size: 24,
+                  color: Color(0xFF0077B6),
+                ),
               ),
-            ),
+              const SizedBox(width: 8),
+              const Text.rich(
+                TextSpan(
+                  text: 'Aquacare',
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.5,
+                    color: Color(0xFF023E8A),
+                  ),
+                  children: [
+                    TextSpan(
+                      text: '+',
+                      style: TextStyle(color: Color(0xFF0077B6)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
         IconButton(
@@ -261,7 +280,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
                 decoration: BoxDecoration(
                   color: farm.status.color,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   farm.status.label,
@@ -297,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: Colors.grey.shade200),
       ),
       child: Column(
@@ -352,7 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Material(
       color: color.withValues(alpha: 0.08),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(18),
         side: BorderSide(color: color.withValues(alpha: 0.4)),
       ),
       child: InkWell(

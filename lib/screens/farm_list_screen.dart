@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/farm.dart';
 import '../widgets/water_background.dart';
 import 'farm_details_screen.dart';
+import 'add_farm_screen.dart';
 
 /// First screen of the Farm tab: a clean, minimal list of all farms.
 /// Tapping a farm opens its details (FarmDetailsScreen).
@@ -100,11 +101,17 @@ class FarmListScreen extends StatelessWidget {
         IconButton(
           icon: const Icon(Icons.add_rounded, size: 34, color: _navy),
           tooltip: 'Add farm',
-          onPressed: () {
-            // TODO: open the "add farm" screen
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Add farm: coming soon')),
+          onPressed: () async {
+            final farm = await Navigator.of(context).push<NewFarm>(
+              MaterialPageRoute(builder: (_) => const AddFarmScreen()),
             );
+            if (farm != null && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('${farm.name} entered (not saved yet)'),
+                ),
+              );
+            }
           },
         ),
       ],

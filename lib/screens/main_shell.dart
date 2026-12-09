@@ -24,14 +24,14 @@ class _MainShellState extends State<MainShell> {
     HomeScreen(user: widget.user),
     // TODO: replace these placeholders with your real screens
     const _FarmTab(),
-    const _PlaceholderScreen(title: 'Search'),
+    const _PlaceholderScreen(title: 'AI Insight'),
     _SettingsPlaceholder(user: widget.user),
   ];
 
   static const List<_NavItem> _items = [
     _NavItem(label: 'Home', icon: Icons.home_outlined),
     _NavItem(label: 'Farm', icon: Icons.set_meal_outlined),
-    _NavItem(label: 'Search', icon: Icons.search_rounded),
+    _NavItem(label: 'AI Insight'), // no icon = custom AI sparkle
     _NavItem(label: 'Settings', icon: Icons.manage_accounts_outlined),
   ];
 
@@ -51,9 +51,9 @@ class _MainShellState extends State<MainShell> {
 
 class _NavItem {
   final String label;
-  final IconData icon;
+  final IconData? icon;
 
-  const _NavItem({required this.label, required this.icon});
+  const _NavItem({required this.label, this.icon});
 }
 
 class _BottomNavBar extends StatelessWidget {
@@ -120,7 +120,9 @@ class _BottomNavBar extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(item.icon, size: 28, color: color),
+              item.icon != null
+                  ? Icon(item.icon, size: 28, color: color)
+                  : _AiSparkleIcon(color: color),
               const SizedBox(height: 2),
               Text(
                 item.label,
@@ -146,6 +148,45 @@ class _BottomNavBar extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// "AI" with a sparkle at the top right, same height as the other icons.
+class _AiSparkleIcon extends StatelessWidget {
+  final Color color;
+
+  const _AiSparkleIcon({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 32,
+      height: 28,
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            bottom: 0,
+            child: Text(
+              'AI',
+              // Keeps the icon the same size if phone text size is enlarged
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontSize: 20,
+                height: 1.1,
+                fontWeight: FontWeight.w900,
+                color: color,
+              ),
+            ),
+          ),
+          Positioned(
+            right: 0,
+            top: 0,
+            child: Icon(Icons.auto_awesome, size: 13, color: color),
+          ),
+        ],
       ),
     );
   }
