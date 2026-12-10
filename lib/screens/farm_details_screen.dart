@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import '../models/farm.dart';
+import '../services/favoriot_service.dart';
 import '../services/pdf_report_service.dart';
 import '../widgets/water_background.dart';
 
@@ -23,17 +24,51 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
     'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC',
   ];
 
-  /// Daily values for the last 7 days, per metric title (oldest first).
-  late final Map<String, List<double>> _history = _loadHistory();
-  late final List<String> _dayLabels = _buildDayLabels();
+  // Replace with your Favoriot Read-Only API Key
+  final FavoriotService _favoriotService = FavoriotService(
+    apiKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImlvdGVhbXNraWN0IiwicmVhZF93cml0ZSI6ZmFsc2UsImlhdCI6MTc5NjkwOTg2Nn0.LsT9BnC7xsILkUjbht_yO_Ny8e7sNrM4Wjmb9URMwaU',
+  );
+
+  late Map<String, List<double>> _history = _loadSampleHistory();
+  late List<String> _dayLabels = _buildSampleLabels();
+  bool _isLoadingHistory = true;
+  bool _isLiveHistory = false;
 
   /// Tracks which series are currently toggled OFF in the chart legend.
   final Set<String> _hiddenSeries = {};
   bool _exporting = false;
 
-  /// SAMPLE DATA ONLY: 7 daily values per sensor, generated around the
-  /// current reading (the last value is today's live reading).
-  Map<String, List<double>> _loadHistory() {
+  @override
+  void initState() {
+    super.initState();
+    _fetchLiveHistory();
+  }
+
+  Future<void> _fetchLiveHistory() async {
+    try {
+      final live = await _favoriotService.fetchFarmHistory(
+        widget.farm.name,
+        max: 7,
+      );
+      if (!mounted) return;
+      setState(() {
+        if (live != null) {
+          _history = live.series;
+          _dayLabels = live.labels;
+          _isLiveHistory = true;
+        }
+        _isLoadingHistory = false;
+      });
+    } catch (e) {
+      debugPrint('Favoriot history fetch error: $e');
+      if (mounted) {
+        setState(() => _isLoadingHistory = false);
+      }
+    }
+  }
+
+  /// Fallback sample history used while loading or for non-live farms.
+  Map<String, List<double>> _loadSampleHistory() {
     final seed = widget.farm.name.codeUnits.fold<int>(0, (a, b) => a + b);
     final rng = Random(seed);
     final result = <String, List<double>>{};
@@ -49,7 +84,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
     return result;
   }
 
-  List<String> _buildDayLabels() {
+  List<String> _buildSampleLabels() {
     final now = DateTime.now();
     return [
       for (int i = 6; i >= 0; i--)
@@ -333,16 +368,45 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
       decoration: _cardDecoration(),
       child: Column(
         children: [
-          const Text(
-            'Water Quality Monitoring',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: Color(0xFF445B82),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text(
+                'Water Quality Monitoring',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF445B82),
+                ),
+              ),
+              if (_isLiveHistory) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: const Text(
+                    'LIVE',
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.green,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 12),
-          if (allSeries.isEmpty)
+          if (_isLoadingHistory)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 60),
+              child: CircularProgressIndicator(),
+            )
+          else if (allSeries.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 40),
               child: Text(
@@ -351,7 +415,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
               ),
             )
           else ...[
-            // Horizontally scrollable so all 6 bars per day have ample width
+            // Horizontally scrollable so all 6 bars per timestamp have ample width
             LayoutBuilder(
               builder: (context, constraints) {
                 final chartWidth =
@@ -361,7 +425,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
                   scrollDirection: Axis.horizontal,
                   child: SizedBox(
                     width: chartWidth,
-                    height: 250,
+                    height: 260,
                     child: CustomPaint(
                       painter: _BarChartPainter(
                         series: visibleSeries,
@@ -478,6 +542,7 @@ class _BarChartPainter extends CustomPainter {
         text: text,
         style: TextStyle(fontSize: fontSize, color: color, fontWeight: weight),
       ),
+      textAlign: TextAlign.center,
       textDirection: TextDirection.ltr,
     )..layout();
   }
@@ -509,7 +574,7 @@ class _BarChartPainter extends CustomPainter {
     final left = max(widest + 10, valueHeader.width + 6);
     final right = timeFooter.width + 12;
     const topMargin = 18.0;
-    const bottom = 24.0;
+    const bottom = 32.0;
 
     final plot = Rect.fromLTRB(
         left, topMargin, size.width - right, size.height - bottom);
@@ -568,9 +633,9 @@ class _BarChartPainter extends CustomPainter {
         canvas.drawRect(rect, Paint()..color = s.color);
       }
 
-      final lp = _text(labels[i], 9.5, const Color(0xFF4A4A5A));
+      final lp = _text(labels[i], 9.0, const Color(0xFF4A4A5A));
       final lx = (cx - lp.width / 2).clamp(0.0, size.width - lp.width);
-      lp.paint(canvas, Offset(lx.toDouble(), plot.bottom + 7));
+      lp.paint(canvas, Offset(lx.toDouble(), plot.bottom + 5));
     }
   }
 

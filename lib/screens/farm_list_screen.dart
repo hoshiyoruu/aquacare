@@ -1,20 +1,68 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/farm.dart';
+import '../services/favoriot_service.dart';
 import '../widgets/water_background.dart';
 import 'farm_details_screen.dart';
 import 'add_farm_screen.dart';
 
 /// First screen of the Farm tab: a clean, minimal list of all farms.
 /// Tapping a farm opens its details (FarmDetailsScreen).
-class FarmListScreen extends StatelessWidget {
+class FarmListScreen extends StatefulWidget {
   const FarmListScreen({super.key});
 
+  @override
+  State<FarmListScreen> createState() => _FarmListScreenState();
+}
+
+class _FarmListScreenState extends State<FarmListScreen> {
   static const Color _blue = Color(0xFF1F4FD8);
   static const Color _navy = Color(0xFF0F2A7A);
 
+  // Replace with your Favoriot Read-Only API Key
+  final FavoriotService _favoriotService = FavoriotService(
+    apiKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImlvdGVhbXNraWN0IiwicmVhZF93cml0ZSI6ZmFsc2UsImlhdCI6MTc5NjkwOTg2Nn0.LsT9BnC7xsILkUjbht_yO_Ny8e7sNrM4Wjmb9URMwaU',
+  );
+
+  List<Farm> _farms = sampleFarms;
+  String _lastUpdated = 'Syncing...';
+  Timer? _pollingTimer;
+
   // TODO: replace with real values once your Farm model has them
   static const String _location = 'Sungai Udang';
-  static const String _lastUpdated = 'Last updated 2 mins ago';
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchLiveFarms();
+    _pollingTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _fetchLiveFarms(),
+    );
+  }
+
+  Future<void> _fetchLiveFarms() async {
+    try {
+      final liveFarms = await _favoriotService.fetchAllFarms();
+      if (!mounted) return;
+      setState(() {
+        _farms = liveFarms;
+        _lastUpdated = 'Last updated just now';
+      });
+    } catch (e) {
+      debugPrint('Favoriot fetch error (FarmListScreen): $e');
+      if (!mounted) return;
+      setState(() {
+        _lastUpdated = 'Offline · showing cached data';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    super.dispose();
+  }
 
   void _openFarm(BuildContext context, Farm farm) {
     Navigator.of(context).push(
@@ -38,32 +86,35 @@ class FarmListScreen extends StatelessWidget {
                     child: _buildHeader(context),
                   ),
                   Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                      children: [
-                        Container(
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: ListView.separated(
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            padding: EdgeInsets.zero,
-                            itemCount: sampleFarms.length,
-                            separatorBuilder: (_, __) => Divider(
-                              height: 1,
-                              thickness: 0.8,
-                              indent: 68, // aligns cleanly under the text
-                              endIndent: 16,
-                              color: Colors.grey.shade200,
+                    child: RefreshIndicator(
+                      onRefresh: _fetchLiveFarms,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                        children: [
+                          Container(
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.92),
+                              borderRadius: BorderRadius.circular(14),
                             ),
-                            itemBuilder: (context, i) =>
-                                _buildFarmRow(context, sampleFarms[i]),
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              padding: EdgeInsets.zero,
+                              itemCount: _farms.length,
+                              separatorBuilder: (_, __) => Divider(
+                                height: 1,
+                                thickness: 0.8,
+                                indent: 68, // aligns cleanly under the text
+                                endIndent: 16,
+                                color: Colors.grey.shade200,
+                              ),
+                              itemBuilder: (context, i) =>
+                                  _buildFarmRow(context, _farms[i]),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ],
