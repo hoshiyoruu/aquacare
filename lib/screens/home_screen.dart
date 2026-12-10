@@ -1,9 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/farm.dart';
+import '../services/favoriot_service.dart';
 import 'farm_details_screen.dart';
 import '../widgets/water_background.dart';
-
 
 class HomeScreen extends StatefulWidget {
   final User user;
@@ -15,7 +16,53 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final List<Farm> _farms = sampleFarms;
+  // Replace with your Favoriot Read-Only API Key
+  final FavoriotService _favoriotService = FavoriotService(
+    apiKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImlvdGVhbXNraWN0IiwicmVhZF93cml0ZSI6ZmFsc2UsImlhdCI6MTc5NjkwOTg2Nn0.LsT9BnC7xsILkUjbht_yO_Ny8e7sNrM4Wjmb9URMwaU',
+  );
+
+  List<Farm> _farms = sampleFarms;
+  bool _isLive = false;
+  bool _isSyncing = true;
+  String? _errorMessage;
+  Timer? _pollingTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchLiveFarms();
+    // Automatically refresh every 15 seconds
+    _pollingTimer = Timer.periodic(
+      const Duration(seconds: 15),
+      (_) => _fetchLiveFarms(),
+    );
+  }
+
+  Future<void> _fetchLiveFarms() async {
+    try {
+      final liveFarms = await _favoriotService.fetchAllFarms();
+      if (!mounted) return;
+      setState(() {
+        _farms = liveFarms;
+        _isLive = true;
+        _isSyncing = false;
+        _errorMessage = null;
+      });
+    } catch (e) {
+      debugPrint('Favoriot fetch error: $e');
+      if (!mounted) return;
+      setState(() {
+        _isSyncing = false;
+        _errorMessage = 'Offline — showing last/sample readings';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pollingTimer?.cancel();
+    super.dispose();
+  }
 
   String get _firstName {
     final name = widget.user.displayName?.trim();
@@ -79,6 +126,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final String statusSubtitle = _isSyncing
+        ? 'Syncing live data from Favoriot...'
+        : (_errorMessage ??
+            (_isLive
+                ? 'Live data connected (Favoriot)'
+                : 'Showing sample data (not live yet)'));
+
     return Scaffold(
       backgroundColor: AppColors.softBackground,
       body: WaterBackground(
@@ -94,37 +148,46 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                     child: _buildHeader(),
                   ),
-                  // Scrollable content
+                  // Scrollable content with pull-to-refresh
                   Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                      children: [
-                        Text(
-                          'Welcome, $_firstName! 👋',
-                          style: const TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.darkNavy,
+                    child: RefreshIndicator(
+                      onRefresh: _fetchLiveFarms,
+                      child: ListView(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                        children: [
+                          Text(
+                            'Welcome, $_firstName! 👋',
+                            style: const TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.darkNavy,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Showing sample data (not live yet)',
-                          style: TextStyle(
-                              fontSize: 12, color: Colors.grey.shade600),
-                        ),
-                        const SizedBox(height: 20),
-                        _sectionTitle('Overview'),
-                        const SizedBox(height: 12),
-                        _buildOverview(),
-                        const SizedBox(height: 24),
-                        _sectionTitle('Farms Overview'),
-                        const SizedBox(height: 12),
-                        for (final farm in _farms) ...[
-                          _buildFarmCard(farm),
+                          const SizedBox(height: 4),
+                          Text(
+                            statusSubtitle,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: _isLive
+                                  ? Colors.green.shade700
+                                  : Colors.grey.shade600,
+                              fontWeight:
+                                  _isLive ? FontWeight.w600 : FontWeight.normal,
+                            ),
+                          ),
                           const SizedBox(height: 20),
+                          _sectionTitle('Overview'),
+                          const SizedBox(height: 12),
+                          _buildOverview(),
+                          const SizedBox(height: 24),
+                          _sectionTitle('Farms Overview'),
+                          const SizedBox(height: 12),
+                          for (final farm in _farms) ...[
+                            _buildFarmCard(farm),
+                            const SizedBox(height: 20),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ],
@@ -294,7 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          // 8 parameters: 2 columns x 4 rows
+          // 6 parameters: 2 columns x 3 rows
           for (int i = 0; i < metrics.length; i += 2) ...[
             Row(
               children: [

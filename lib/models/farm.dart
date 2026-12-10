@@ -44,8 +44,6 @@ enum FarmStatus {
 
 class Farm {
   final String name;
-
-  // Set by hand for sample data. Later, calculate it from your thresholds.
   final FarmStatus status;
 
   // null means no reading, shown as "--"
@@ -66,6 +64,68 @@ class Farm {
     this.ambientTemp,
     this.humidity,
   });
+
+  // Merges readings from IHAB (DO, water_pH) and NIHAB (turbidity, water_temp, temperature, humidity)
+  factory Farm.fromCombinedDevices({
+    required String farmName,
+    required Map<String, dynamic> ihabStreamJson,
+    required Map<String, dynamic> nihabStreamJson,
+  }) {
+    final ihabData = Map<String, dynamic>.from(ihabStreamJson['data'] ?? {});
+    final nihabData = Map<String, dynamic>.from(nihabStreamJson['data'] ?? {});
+
+    double? parseNullable(dynamic val) =>
+        val == null ? null : double.tryParse(val.toString());
+
+    final doVal = parseNullable(ihabData['DO']);
+    final phVal = parseNullable(ihabData['water_pH']);
+    final turbVal = parseNullable(nihabData['turbidity']);
+    final waterTempVal = parseNullable(nihabData['water_temp'] ?? ihabData['water_Temp']);
+    final tempVal = parseNullable(nihabData['temperature'] ?? ihabData['ambient_Temperature']);
+    final humVal = parseNullable(nihabData['humidity'] ?? ihabData['ambient_Humidity']);
+
+    return Farm(
+      name: farmName,
+      status: _calculateStatus(
+        doVal: doVal,
+        phVal: phVal,
+        turbVal: turbVal,
+        waterTempVal: waterTempVal,
+        tempVal: tempVal,
+      ),
+      dissolvedOxygen: doVal,
+      ph: phVal,
+      turbidity: turbVal,
+      waterTemp: waterTempVal,
+      ambientTemp: tempVal,
+      humidity: humVal,
+    );
+  }
+
+  // Automatically determine Danger / Caution / Safe from live readings
+  static FarmStatus _calculateStatus({
+    double? doVal,
+    double? phVal,
+    double? turbVal,
+    double? waterTempVal,
+    double? tempVal,
+  }) {
+    if ((doVal != null && doVal < 3.0) ||
+        (phVal != null && (phVal < 6.0 || phVal > 8.5)) ||
+        (turbVal != null && turbVal > 10.0) ||
+        (waterTempVal != null && waterTempVal > 34.0) ||
+        (tempVal != null && tempVal > 35.0)) {
+      return FarmStatus.danger;
+    }
+    if ((doVal != null && doVal < 5.0) ||
+        (phVal != null && (phVal < 6.5 || phVal > 8.0)) ||
+        (turbVal != null && turbVal > 5.0) ||
+        (waterTempVal != null && waterTempVal > 31.0) ||
+        (tempVal != null && tempVal > 32.0)) {
+      return FarmStatus.caution;
+    }
+    return FarmStatus.safe;
+  }
 
   // The 6 parameters shown on the Home and Farm details screens
   List<SensorMetric> get metrics => [
@@ -101,7 +161,7 @@ class SensorMetric {
   }
 }
 
-// SAMPLE DATA ONLY - replace with Favoriot readings later
+// SAMPLE DATA ONLY - kept as fallback until Favoriot loads
 const List<Farm> sampleFarms = [
   Farm(
     name: 'Farm A',
