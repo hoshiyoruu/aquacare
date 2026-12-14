@@ -1,9 +1,10 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/farm.dart';
-import '../services/favoriot_service.dart';
+import '../services/farm_repository.dart';
+import '../services/alert_service.dart';
 import 'farm_details_screen.dart';
+import 'alerts_screen.dart';
 import '../widgets/water_background.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -16,35 +17,22 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  // Replace with your Favoriot Read-Only API Key
-  final FavoriotService _favoriotService = FavoriotService(
-    apiKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VybmFtZSI6ImlvdGVhbXNraWN0IiwicmVhZF93cml0ZSI6ZmFsc2UsImlhdCI6MTc5NjkwOTg2Nn0.LsT9BnC7xsILkUjbht_yO_Ny8e7sNrM4Wjmb9URMwaU',
-  );
-
-  List<Farm> _farms = sampleFarms;
-  bool _isLive = false;
+  final AlertService _alertService = AlertService();
   bool _isSyncing = true;
   String? _errorMessage;
-  Timer? _pollingTimer;
 
   @override
   void initState() {
     super.initState();
-    _fetchLiveFarms();
-    // Automatically refresh every 15 seconds
-    _pollingTimer = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => _fetchLiveFarms(),
-    );
+    FarmRepository.instance.startAutoSync();
+    _syncNow();
   }
 
-  Future<void> _fetchLiveFarms() async {
+  Future<void> _syncNow() async {
     try {
-      final liveFarms = await _favoriotService.fetchAllFarms();
+      await FarmRepository.instance.refreshNow();
       if (!mounted) return;
       setState(() {
-        _farms = liveFarms;
-        _isLive = true;
         _isSyncing = false;
         _errorMessage = null;
       });
@@ -58,36 +46,25 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  @override
-  void dispose() {
-    _pollingTimer?.cancel();
-    super.dispose();
-  }
-
   String get _firstName {
     final name = widget.user.displayName?.trim();
     if (name != null && name.isNotEmpty) return name.split(' ').first;
     return widget.user.email?.split('@').first ?? 'there';
   }
 
-  List<Farm> get _alertFarms =>
-      _farms.where((f) => f.status != FarmStatus.safe).toList();
+  int _count(List<Farm> farms, FarmStatus status) =>
+      farms.where((f) => f.status == status).length;
 
-  int _count(FarmStatus status) =>
-      _farms.where((f) => f.status == status).length;
-
-  /// Card style with a darker, more obvious shadow.
-  /// Tweak alpha / blurRadius / offset below to adjust the shadow.
   BoxDecoration _cardDecoration() {
     return BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(25),
       boxShadow: [
         BoxShadow(
-          color: AppColors.darkNavy.withValues(alpha: 0.22), // darkness
-          blurRadius: 16, // softness
-          spreadRadius: 1, // size
-          offset: const Offset(0, 6), // how far it sits below the card
+          color: AppColors.darkNavy.withValues(alpha: 0.22),
+          blurRadius: 16,
+          spreadRadius: 1,
+          offset: const Offset(0, 6),
         ),
       ],
     );
@@ -99,103 +76,94 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showNotifications() {
-    showModalBottomSheet(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            if (_alertFarms.isEmpty)
-              const ListTile(title: Text('No alerts')),
-            for (final farm in _alertFarms)
-              ListTile(
-                leading: Icon(farm.status.icon, color: farm.status.color),
-                title: Text('${farm.name}: ${farm.status.label}'),
-                subtitle: Text(farm.status.message),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _openFarm(farm);
-                },
-              ),
-          ],
-        ),
-      ),
+  void _openAlerts() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const AlertsScreen()),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final String statusSubtitle = _isSyncing
-        ? 'Syncing live data from Favoriot...'
-        : (_errorMessage ??
-            (_isLive
-                ? 'Live data connected (Favoriot)'
-                : 'Showing sample data (not live yet)'));
+    return ValueListenableBuilder<List<Farm>>(
+      valueListenable: FarmRepository.instance.farmsNotifier,
+      builder: (context, farms, _) {
+        return ValueListenableBuilder<bool>(
+          valueListenable: FarmRepository.instance.isLiveNotifier,
+          builder: (context, isLive, _) {
+            final String statusSubtitle = _isSyncing && !isLive
+                ? 'Syncing live data from Favoriot...'
+                : (_errorMessage ??
+                    (isLive
+                        ? 'Live data connected (Favoriot)'
+                        : 'Showing sample data (not live yet)'));
 
-    return Scaffold(
-      backgroundColor: AppColors.softBackground,
-      body: WaterBackground(
-        child: SafeArea(
-          bottom: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 600),
-              child: Column(
-                children: [
-                  // Fixed header: stays on screen while the content scrolls
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: _buildHeader(),
-                  ),
-                  // Scrollable content with pull-to-refresh
-                  Expanded(
-                    child: RefreshIndicator(
-                      onRefresh: _fetchLiveFarms,
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            return Scaffold(
+              backgroundColor: AppColors.softBackground,
+              body: WaterBackground(
+                child: SafeArea(
+                  bottom: false,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 600),
+                      child: Column(
                         children: [
-                          Text(
-                            'Welcome, $_firstName! 👋',
-                            style: const TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.darkNavy,
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                            child: _buildHeader(),
+                          ),
+                          Expanded(
+                            child: RefreshIndicator(
+                              onRefresh: _syncNow,
+                              child: ListView(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                                children: [
+                                  Text(
+                                    'Welcome, $_firstName! 👋',
+                                    style: const TextStyle(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.darkNavy,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    statusSubtitle,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: isLive
+                                          ? Colors.green.shade700
+                                          : Colors.grey.shade600,
+                                      fontWeight: isLive
+                                          ? FontWeight.w600
+                                          : FontWeight.normal,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 20),
+                                  _sectionTitle('Overview'),
+                                  const SizedBox(height: 12),
+                                  _buildOverview(farms),
+                                  const SizedBox(height: 24),
+                                  _sectionTitle('Farms Overview'),
+                                  const SizedBox(height: 12),
+                                  for (final farm in farms) ...[
+                                    _buildFarmCard(farm),
+                                    const SizedBox(height: 20),
+                                  ],
+                                ],
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            statusSubtitle,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: _isLive
-                                  ? Colors.green.shade700
-                                  : Colors.grey.shade600,
-                              fontWeight:
-                                  _isLive ? FontWeight.w600 : FontWeight.normal,
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          _sectionTitle('Overview'),
-                          const SizedBox(height: 12),
-                          _buildOverview(),
-                          const SizedBox(height: 24),
-                          _sectionTitle('Farms Overview'),
-                          const SizedBox(height: 12),
-                          for (final farm in _farms) ...[
-                            _buildFarmCard(farm),
-                            const SizedBox(height: 20),
-                          ],
                         ],
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -238,15 +206,21 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-        IconButton(
-          onPressed: _showNotifications,
-          tooltip: 'Notifications',
-          icon: Badge(
-            isLabelVisible: _alertFarms.isNotEmpty,
-            label: Text('${_alertFarms.length}'),
-            child: const Icon(Icons.notifications_none_rounded,
-                size: 30, color: AppColors.darkNavy),
-          ),
+        AnimatedBuilder(
+          animation: _alertService,
+          builder: (context, _) {
+            final unread = _alertService.unacknowledgedCount;
+            return IconButton(
+              onPressed: _openAlerts,
+              tooltip: 'Notifications & Alerts',
+              icon: Badge(
+                isLabelVisible: unread > 0,
+                label: Text('$unread'),
+                child: const Icon(Icons.notifications_none_rounded,
+                    size: 30, color: AppColors.darkNavy),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -263,34 +237,34 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildOverview() {
+  Widget _buildOverview(List<Farm> farms) {
     return Column(
       children: [
         Row(
           children: [
             Expanded(
-              child: _overviewCard('Total Farms', _farms.length,
+              child: _overviewCard('Total Farms', farms.length,
                   Icons.set_meal_outlined, AppColors.primaryOcean),
             ),
             const SizedBox(width: 12),
-            Expanded(child: _statusCard(FarmStatus.danger)),
+            Expanded(child: _statusCard(farms, FarmStatus.danger)),
           ],
         ),
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: _statusCard(FarmStatus.caution)),
+            Expanded(child: _statusCard(farms, FarmStatus.caution)),
             const SizedBox(width: 12),
-            Expanded(child: _statusCard(FarmStatus.safe)),
+            Expanded(child: _statusCard(farms, FarmStatus.safe)),
           ],
         ),
       ],
     );
   }
 
-  Widget _statusCard(FarmStatus status) {
+  Widget _statusCard(List<Farm> farms, FarmStatus status) {
     return _overviewCard(
-        status.label, _count(status), status.icon, status.color);
+        status.label, _count(farms, status), status.icon, status.color);
   }
 
   Widget _overviewCard(String label, int count, IconData icon, Color color) {
@@ -357,7 +331,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          // 6 parameters: 2 columns x 3 rows
           for (int i = 0; i < metrics.length; i += 2) ...[
             Row(
               children: [

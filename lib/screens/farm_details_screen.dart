@@ -111,20 +111,59 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
   }
 
   Future<void> _exportPdf() async {
-    if (_exporting) return;
-    setState(() => _exporting = true);
-    try {
-      await PdfReportService.exportFarmReport(widget.farm);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not export report: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _exporting = false);
-    }
-  }
+  if (_exporting) return;
+  showModalBottomSheet(
+    context: context,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+    ),
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Export ${widget.farm.name} Report',
+              style: const TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.bold, color: _navy),
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf_rounded, color: _blue),
+              title: const Text('Download PDF Report'),
+              subtitle: const Text('Includes sensor readings, algal risk & AI plan'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                setState(() => _exporting = true);
+                try {
+                  await PdfReportService.exportFarmReport(widget.farm);
+                } finally {
+                  if (mounted) setState(() => _exporting = false);
+                }
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.table_chart_rounded, color: Colors.green),
+              title: const Text('Export Raw CSV'),
+              subtitle: const Text('Spreadsheet-ready telemetry log'),
+              onTap: () async {
+                Navigator.pop(ctx);
+                setState(() => _exporting = true);
+                try {
+                  await PdfReportService.exportFarmCsv(widget.farm);
+                } finally {
+                  if (mounted) setState(() => _exporting = false);
+                }
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
   @override
   Widget build(BuildContext context) {

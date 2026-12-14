@@ -1,5 +1,6 @@
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'dart:io';
+import 'package:http/io_client.dart';
 import '../models/farm.dart';
 
 class FarmHistoryData {
@@ -15,26 +16,38 @@ class FavoriotService {
 
   FavoriotService({required this.apiKey});
 
+  IOClient _createClient() {
+    final ioClient = HttpClient()
+      ..badCertificateCallback =
+          (X509Certificate cert, String host, int port) => true;
+    return IOClient(ioClient);
+  }
+
   Future<List> _fetchStreams(
     String deviceId, {
     int max = 1,
   }) async {
     final uri = Uri.parse('$_baseUrl?device_developer_id=$deviceId&max=$max');
+    final client = _createClient();
 
-    final response = await http.get(
-      uri,
-      headers: {
-        'apikey': apiKey,
-        'Content-Type': 'application/json',
-      },
-    );
+    try {
+      final response = await client.get(
+        uri,
+        headers: {
+          'apikey': apiKey,
+          'Content-Type': 'application/json',
+        },
+      );
 
-    if (response.statusCode == 200) {
-      final decoded = jsonDecode(response.body);
-      final List<dynamic> results = decoded['results'] ?? [];
-      return results.map((e) => Map<String, dynamic>.from(e)).toList();
+      if (response.statusCode == 200) {
+        final decoded = jsonDecode(response.body);
+        final List<dynamic> results = decoded['results'] ?? [];
+        return results.map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+      throw Exception('Failed to load $deviceId (${response.statusCode})');
+    } finally {
+      client.close();
     }
-    throw Exception('Failed to load $deviceId (${response.statusCode})');
   }
 
   Future<List<Farm>> fetchAllFarms() async {

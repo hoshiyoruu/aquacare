@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/farm.dart';
+import '../services/farm_repository.dart';
 import '../services/favoriot_service.dart';
 import '../widgets/water_background.dart';
 import 'farm_details_screen.dart';
@@ -41,9 +42,9 @@ class _FarmListScreenState extends State<FarmListScreen> {
     );
   }
 
-  Future<void> _fetchLiveFarms() async {
+ Future<void> _fetchLiveFarms() async {
     try {
-      final liveFarms = await _favoriotService.fetchAllFarms();
+      final liveFarms = await FarmRepository.instance.refreshNow();
       if (!mounted) return;
       setState(() {
         _farms = liveFarms;
@@ -157,12 +158,12 @@ class _FarmListScreenState extends State<FarmListScreen> {
               MaterialPageRoute(builder: (_) => const AddFarmScreen()),
             );
             if (farm != null && context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('${farm.name} entered (not saved yet)'),
-                ),
-              );
-            }
+    FarmRepository.instance.addCustomFarm(farm);
+    setState(() => _farms = FarmRepository.instance.farms);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${farm.name} saved with custom thresholds')),
+    );
+  }
           },
         ),
       ],
@@ -213,7 +214,7 @@ class _FarmListScreenState extends State<FarmListScreen> {
                         const SizedBox(width: 2),
                         Flexible(
                           child: Text(
-                            '$_location · $_lastUpdated',
+                            '${farm.location} · $_lastUpdated',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(

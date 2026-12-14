@@ -4,6 +4,7 @@ import '../services/auth_service.dart';
 import '../widgets/water_background.dart';
 import 'farm_list_screen.dart';
 import 'home_screen.dart';
+import 'ai_insights_screen.dart';
 
 /// Holds the bottom menu bar and switches between the 4 main tabs.
 /// Use this instead of HomeScreen wherever you navigate after login:
@@ -22,9 +23,8 @@ class _MainShellState extends State<MainShell> {
 
   late final List<Widget> _tabs = [
     HomeScreen(user: widget.user),
-    // TODO: replace these placeholders with your real screens
     const _FarmTab(),
-    const _PlaceholderScreen(title: 'AI Insight'),
+    const AiInsightsScreen(),
     _SettingsPlaceholder(user: widget.user),
   ];
 

@@ -13,7 +13,7 @@ dependencies:
   firebase_auth: ^4.19.0
   fl_chart: ^0.68.0
   pdf: ^3.13.1
-  printing: ^5.13.1
+  printing: 5.13.1
   http: ^1.6.0
 
 dev_dependencies:

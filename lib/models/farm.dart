@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-// Shared colour palette (taken from your current app)
 class AppColors {
   static const Color darkNavy = Color(0xFF03045E);
   static const Color primaryOcean = Color(0xFF0077B6);
@@ -42,9 +41,41 @@ enum FarmStatus {
   final String message;
 }
 
+/// User-configured or default aquaculture safety thresholds per farm.
+class FarmThresholds {
+  final double doMin;
+  final double phMin;
+  final double phMax;
+  final double waterTempMin;
+  final double waterTempMax;
+  final double turbidityMax;
+
+  const FarmThresholds({
+    this.doMin = 5.0,
+    this.phMin = 6.5,
+    this.phMax = 8.0,
+    this.waterTempMin = 25.0,
+    this.waterTempMax = 31.0,
+    this.turbidityMax = 5.0,
+  });
+
+  factory FarmThresholds.fromMap(Map<String, double?> map) {
+    return FarmThresholds(
+      doMin: map['doMin'] ?? 5.0,
+      phMin: map['phMin'] ?? 6.5,
+      phMax: map['phMax'] ?? 8.0,
+      waterTempMin: map['waterTempMin'] ?? 25.0,
+      waterTempMax: map['waterTempMax'] ?? 31.0,
+      turbidityMax: map['turbidityMax'] ?? 5.0,
+    );
+  }
+}
+
 class Farm {
   final String name;
+  final String location;
   final FarmStatus status;
+  final FarmThresholds thresholds;
 
   // null means no reading, shown as "--"
   final double? dissolvedOxygen;
@@ -56,7 +87,9 @@ class Farm {
 
   const Farm({
     required this.name,
+    this.location = 'Sungai Udang',
     required this.status,
+    this.thresholds = const FarmThresholds(),
     this.dissolvedOxygen,
     this.ph,
     this.turbidity,
@@ -65,9 +98,10 @@ class Farm {
     this.humidity,
   });
 
-  // Merges readings from IHAB (DO, water_pH) and NIHAB (turbidity, water_temp, temperature, humidity)
   factory Farm.fromCombinedDevices({
     required String farmName,
+    String location = 'Sungai Udang',
+    FarmThresholds thresholds = const FarmThresholds(),
     required Map<String, dynamic> ihabStreamJson,
     required Map<String, dynamic> nihabStreamJson,
   }) {
@@ -80,13 +114,19 @@ class Farm {
     final doVal = parseNullable(ihabData['DO']);
     final phVal = parseNullable(ihabData['water_pH']);
     final turbVal = parseNullable(nihabData['turbidity']);
-    final waterTempVal = parseNullable(nihabData['water_temp'] ?? ihabData['water_Temp']);
-    final tempVal = parseNullable(nihabData['temperature'] ?? ihabData['ambient_Temperature']);
-    final humVal = parseNullable(nihabData['humidity'] ?? ihabData['ambient_Humidity']);
+    final waterTempVal =
+        parseNullable(nihabData['water_temp'] ?? ihabData['water_Temp']);
+    final tempVal = parseNullable(
+        nihabData['temperature'] ?? ihabData['ambient_Temperature']);
+    final humVal =
+        parseNullable(nihabData['humidity'] ?? ihabData['ambient_Humidity']);
 
     return Farm(
       name: farmName,
-      status: _calculateStatus(
+      location: location,
+      thresholds: thresholds,
+      status: calculateStatus(
+        thresholds: thresholds,
         doVal: doVal,
         phVal: phVal,
         turbVal: turbVal,
@@ -102,32 +142,38 @@ class Farm {
     );
   }
 
-  // Automatically determine Danger / Caution / Safe from live readings
-  static FarmStatus _calculateStatus({
+  /// Evaluates Danger / Caution / Safe using this farm's own custom thresholds.
+  static FarmStatus calculateStatus({
+    FarmThresholds thresholds = const FarmThresholds(),
     double? doVal,
     double? phVal,
     double? turbVal,
     double? waterTempVal,
     double? tempVal,
   }) {
-    if ((doVal != null && doVal < 3.0) ||
-        (phVal != null && (phVal < 6.0 || phVal > 8.5)) ||
-        (turbVal != null && turbVal > 10.0) ||
-        (waterTempVal != null && waterTempVal > 34.0) ||
+    if ((doVal != null && doVal < (thresholds.doMin - 2.0)) ||
+        (phVal != null &&
+            (phVal < (thresholds.phMin - 0.5) ||
+                phVal > (thresholds.phMax + 0.5))) ||
+        (turbVal != null && turbVal > (thresholds.turbidityMax * 2.0)) ||
+        (waterTempVal != null &&
+            waterTempVal > (thresholds.waterTempMax + 3.0)) ||
         (tempVal != null && tempVal > 35.0)) {
       return FarmStatus.danger;
     }
-    if ((doVal != null && doVal < 5.0) ||
-        (phVal != null && (phVal < 6.5 || phVal > 8.0)) ||
-        (turbVal != null && turbVal > 5.0) ||
-        (waterTempVal != null && waterTempVal > 31.0) ||
+    if ((doVal != null && doVal < thresholds.doMin) ||
+        (phVal != null &&
+            (phVal < thresholds.phMin || phVal > thresholds.phMax)) ||
+        (turbVal != null && turbVal > thresholds.turbidityMax) ||
+        (waterTempVal != null &&
+            (waterTempVal < thresholds.waterTempMin ||
+                waterTempVal > thresholds.waterTempMax)) ||
         (tempVal != null && tempVal > 32.0)) {
       return FarmStatus.caution;
     }
     return FarmStatus.safe;
   }
 
-  // The 6 parameters shown on the Home and Farm details screens
   List<SensorMetric> get metrics => [
         SensorMetric('Dissolved Oxygen', dissolvedOxygen, 'mg/L',
             Icons.science_outlined, const Color(0xFF2ECC71)),
@@ -161,7 +207,6 @@ class SensorMetric {
   }
 }
 
-// SAMPLE DATA ONLY - kept as fallback until Favoriot loads
 const List<Farm> sampleFarms = [
   Farm(
     name: 'Farm A',
