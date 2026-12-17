@@ -41,6 +41,8 @@ enum FarmStatus {
   final String message;
 }
 
+enum SensorSeverity { normal, caution, danger }
+
 /// User-configured or default aquaculture safety thresholds per farm.
 class FarmThresholds {
   final double doMin;
@@ -174,20 +176,117 @@ class Farm {
     return FarmStatus.safe;
   }
 
+  SensorSeverity _doSeverity() {
+    final v = dissolvedOxygen;
+    if (v == null) return SensorSeverity.normal;
+    if (v < (thresholds.doMin - 2.0)) return SensorSeverity.danger;
+    if (v < thresholds.doMin) return SensorSeverity.caution;
+    return SensorSeverity.normal;
+  }
+
+  SensorSeverity _phSeverity() {
+    final v = ph;
+    if (v == null) return SensorSeverity.normal;
+    if (v < (thresholds.phMin - 0.5) || v > (thresholds.phMax + 0.5)) {
+      return SensorSeverity.danger;
+    }
+    if (v < thresholds.phMin || v > thresholds.phMax) {
+      return SensorSeverity.caution;
+    }
+    return SensorSeverity.normal;
+  }
+
+  SensorSeverity _turbiditySeverity() {
+    final v = turbidity;
+    if (v == null) return SensorSeverity.normal;
+    if (v > (thresholds.turbidityMax * 2.0)) return SensorSeverity.danger;
+    if (v > thresholds.turbidityMax) return SensorSeverity.caution;
+    return SensorSeverity.normal;
+  }
+
+  SensorSeverity _waterTempSeverity() {
+    final v = waterTemp;
+    if (v == null) return SensorSeverity.normal;
+    if (v > (thresholds.waterTempMax + 3.0)) return SensorSeverity.danger;
+    if (v < thresholds.waterTempMin || v > thresholds.waterTempMax) {
+      return SensorSeverity.caution;
+    }
+    return SensorSeverity.normal;
+  }
+
+  SensorSeverity _ambientTempSeverity() {
+    final v = ambientTemp;
+    if (v == null) return SensorSeverity.normal;
+    if (v > 35.0) return SensorSeverity.danger;
+    if (v > 32.0) return SensorSeverity.caution;
+    return SensorSeverity.normal;
+  }
+
   List<SensorMetric> get metrics => [
-        SensorMetric('Dissolved Oxygen', dissolvedOxygen, 'mg/L',
-            Icons.science_outlined, const Color(0xFF2ECC71)),
-        SensorMetric('pH Level', ph, '', Icons.speed_outlined,
-            const Color(0xFF00A896)),
-        SensorMetric('Turbidity', turbidity, 'NTU', Icons.bolt_outlined,
-            const Color(0xFFC0392B)),
-        SensorMetric('Water Temp', waterTemp, '°C', Icons.water_drop_outlined,
-            AppColors.aquaBlue),
-        SensorMetric('Ambient Temp', ambientTemp, '°C',
-            Icons.thermostat_outlined, const Color(0xFF8E44AD)),
-        SensorMetric('Humidity', humidity, '%', Icons.water_outlined,
-            AppColors.primaryOcean),
+        SensorMetric(
+          'Dissolved Oxygen',
+          dissolvedOxygen,
+          'mg/L',
+          Icons.science_outlined,
+          const Color(0xFF2ECC71),
+          severity: _doSeverity(),
+        ),
+        SensorMetric(
+          'pH Level',
+          ph,
+          '',
+          Icons.speed_outlined,
+          const Color(0xFF00A896),
+          severity: _phSeverity(),
+        ),
+        SensorMetric(
+          'Turbidity',
+          turbidity,
+          'NTU',
+          Icons.bolt_outlined,
+          const Color(0xFFC0392B),
+          severity: _turbiditySeverity(),
+        ),
+        SensorMetric(
+          'Water Temp',
+          waterTemp,
+          '°C',
+          Icons.water_drop_outlined,
+          AppColors.aquaBlue,
+          severity: _waterTempSeverity(),
+        ),
+        SensorMetric(
+          'Ambient Temp',
+          ambientTemp,
+          '°C',
+          Icons.thermostat_outlined,
+          const Color(0xFF8E44AD),
+          severity: _ambientTempSeverity(),
+        ),
+        SensorMetric(
+          'Humidity',
+          humidity,
+          '%',
+          Icons.water_outlined,
+          AppColors.primaryOcean,
+        ),
       ];
+
+  /// Lists any out-of-threshold sensors in the alert banner message.
+  String get statusMessage {
+    final problemMetrics = metrics.where((m) => m.isOutOfThreshold).toList();
+    if (problemMetrics.isEmpty) return status.message;
+
+    final details = problemMetrics.map((m) {
+      final unitSuffix = m.unit.isEmpty ? '' : ' ${m.unit}';
+      return '${m.title} (${m.displayValue}$unitSuffix)';
+    }).join(', ');
+
+    if (status == FarmStatus.danger) {
+      return 'Critical water quality detected: $details. Immediate action required.';
+    }
+    return 'Attention needed for: $details. Please check the farm.';
+  }
 }
 
 class SensorMetric {
@@ -196,9 +295,29 @@ class SensorMetric {
   final String unit;
   final IconData icon;
   final Color color;
+  final SensorSeverity severity;
 
   const SensorMetric(
-      this.title, this.value, this.unit, this.icon, this.color);
+    this.title,
+    this.value,
+    this.unit,
+    this.icon,
+    this.color, {
+    this.severity = SensorSeverity.normal,
+  });
+
+  bool get isOutOfThreshold => severity != SensorSeverity.normal;
+
+  Color get displayColor {
+    switch (severity) {
+      case SensorSeverity.danger:
+        return AppColors.danger;
+      case SensorSeverity.caution:
+        return AppColors.caution;
+      case SensorSeverity.normal:
+        return AppColors.primaryOcean;
+    }
+  }
 
   String get displayValue {
     final v = value;

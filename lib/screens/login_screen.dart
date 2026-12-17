@@ -140,9 +140,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
                 // FOOTER
                 Text(
-                  'Powered by ThingsBoard',
+                  'Powered by Favoriot',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 14,
                     color: Colors.grey.shade400,
                     fontWeight: FontWeight.w500,
                   ),

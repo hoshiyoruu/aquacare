@@ -137,14 +137,14 @@ class _FarmListScreenState extends State<FarmListScreen> {
             borderRadius: BorderRadius.circular(8),
             border: Border.all(color: _blue.withValues(alpha: 0.5)),
           ),
-          child: const Icon(Icons.set_meal_outlined, size: 30, color: _blue),
+          child: const Icon(Icons.set_meal_outlined, size: 22, color: _blue),
         ),
         const SizedBox(width: 14),
         const Expanded(
           child: Text(
             'Farms',
             style: TextStyle(
-              fontSize: 24,
+              fontSize: 22,
               fontWeight: FontWeight.bold,
               color: _navy,
             ),

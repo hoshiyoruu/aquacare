@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/farm.dart';
 import '../services/farm_repository.dart';
 import '../services/ai_insight_service.dart';
+import '../services/alert_service.dart';
 import '../widgets/water_background.dart';
 import 'alerts_screen.dart';
 
@@ -21,6 +22,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   static const Color _navy = Color(0xFF0F2A7A);
   static const Color _blue = Color(0xFF1F4FD8);
 
+  final AlertService _alertService = AlertService();
   String _selectedFarmName = 'Farm A';
   final Set<String> _completedActionIds = {};
 
@@ -60,7 +62,10 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
                 constraints: const BoxConstraints(maxWidth: 600),
                 child: Column(
                   children: [
-                    _buildHeader(activeFarms),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: _buildHeader(activeFarms),
+                    ),
                     _buildFarmSelectorRow(activeFarms, selectedFarm),
                     Expanded(
                       child: RefreshIndicator(
@@ -101,71 +106,80 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
   }
 
   Widget _buildHeader(List<Farm> activeFarms) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 12, 12, 4),
-      child: Row(
-        children: [
-          const Text(
-            'AI Insights',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              color: _navy,
-            ),
+    return Row(
+      children: [
+        const Text(
+          'AI Insights',
+          style: TextStyle(
+            fontSize: 22,
+            fontWeight: FontWeight.bold,
+            color: AppColors.darkNavy,
           ),
-          const SizedBox(width: 6),
-          const Icon(Icons.auto_awesome, color: _blue, size: 22),
-          const SizedBox(width: 8),
-          ValueListenableBuilder<bool>(
-            valueListenable: FarmRepository.instance.isLiveNotifier,
-            builder: (context, isLive, _) {
-              return Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: (isLive ? AppColors.safe : Colors.orange)
-                      .withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.circle,
-                      size: 7,
-                      color: isLive ? AppColors.safe : Colors.orange,
+        ),
+        const SizedBox(width: 6),
+        const Icon(Icons.auto_awesome, color: _blue, size: 22),
+        const SizedBox(width: 8),
+        ValueListenableBuilder<bool>(
+          valueListenable: FarmRepository.instance.isLiveNotifier,
+          builder: (context, isLive, _) {
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: (isLive ? AppColors.safe : Colors.orange)
+                    .withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.circle,
+                    size: 7,
+                    color: isLive ? AppColors.safe : Colors.orange,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    isLive ? 'LIVE Favoriot' : 'Syncing...',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                      color: isLive
+                          ? const Color(0xFF15803D)
+                          : Colors.orange.shade800,
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      isLive ? 'LIVE Favoriot' : 'Syncing...',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: isLive
-                            ? const Color(0xFF15803D)
-                            : Colors.orange.shade800,
-                      ),
-                    ),
-                  ],
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+        const Spacer(),
+        AnimatedBuilder(
+          animation: _alertService,
+          builder: (context, _) {
+            final unread = _alertService.unacknowledgedCount;
+            return IconButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => AlertsScreen(farms: widget.farms),
+                  ),
+                );
+              },
+              tooltip: 'Notifications & Alerts',
+              icon: Badge(
+                isLabelVisible: unread > 0,
+                label: Text('$unread'),
+                child: const Icon(
+                  Icons.notifications_none_rounded,
+                  size: 30,
+                  color: AppColors.darkNavy,
                 ),
-              );
-            },
-          ),
-          const Spacer(),
-          IconButton(
-            icon: const Icon(Icons.notifications_none_rounded,
-                size: 26, color: _navy),
-            tooltip: 'Alerts',
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => AlertsScreen(farms: widget.farms),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 
@@ -229,7 +243,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16), // 
         boxShadow: [
           BoxShadow(
             color: _navy.withValues(alpha: 0.16),
@@ -238,6 +252,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
           ),
         ],
       ),
+
       child: Column(
         children: [
           const Align(
@@ -322,7 +337,7 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(16), 
         boxShadow: [
           BoxShadow(
             color: _navy.withValues(alpha: 0.10),
@@ -339,8 +354,9 @@ class _AiInsightsScreenState extends State<AiInsightsScreen> {
           controlAffinity: ListTileControlAffinity.leading,
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(25), // Match container radius
+          ),
           onChanged: (checked) {
             setState(() {
               if (checked == true) {

@@ -348,19 +348,28 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _sensorTile(SensorMetric metric) {
+    final Color sensorColor = metric.displayColor;
+
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.grey.shade200),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.darkNavy.withValues(alpha: 0.10),
+            blurRadius: 10,
+            spreadRadius: 0,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(metric.icon, color: metric.color, size: 18),
+              Icon(metric.icon, color: sensorColor, size: 18),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -385,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: metric.color,
+                  color: sensorColor,
                 ),
                 children: [
                   TextSpan(
@@ -421,7 +430,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  farm.status.message,
+                  farm.statusMessage,
                   style: const TextStyle(
                       fontSize: 12, color: AppColors.darkNavy),
                 ),

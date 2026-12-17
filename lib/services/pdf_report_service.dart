@@ -1,8 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
 import '../models/farm.dart';
 import 'ai_insight_service.dart';
 
@@ -61,7 +65,7 @@ class PdfReportService {
             ],
           ),
           pw.SizedBox(height: 8),
-          pw.Text(farm.status.message, style: const pw.TextStyle(fontSize: 11)),
+          pw.Text(farm.statusMessage, style: const pw.TextStyle(fontSize: 11)),
           pw.SizedBox(height: 20),
           pw.Text(
             'Live Sensor Readings',
@@ -132,22 +136,38 @@ class PdfReportService {
   }
 
   /// Exports sensor readings + algal risk score as a downloadable CSV file.
-  static Future<void> exportFarmCsv(Farm farm) async {
-    final forecast = AiInsightService.analyzeFarm(farm);
-    final now = DateTime.now().toIso8601String();
-    final buffer = StringBuffer();
+ static Future<void> exportFarmCsv(Farm farm) async {
+  final forecast = AiInsightService.analyzeFarm(farm);
+  final now = DateTime.now().toIso8601String();
+  final buffer = StringBuffer();
 
-    buffer.writeln('Farm,Status,Algal_Risk_Percent,Timestamp,Parameter,Value,Unit');
-    for (final m in farm.metrics) {
-      buffer.writeln(
-        '"${farm.name}","${farm.status.label}",${forecast.riskPercent},"$now","${m.title}","${m.displayValue}","${m.unit}"',
-      );
-    }
-
-    final bytes = Uint8List.fromList(utf8.encode(buffer.toString()));
-    final fileName = '${farm.name.replaceAll(' ', '_')}_Telemetry.csv';
-    await Printing.sharePdf(bytes: bytes, filename: fileName);
+  buffer.writeln('Farm,Status,Algal_Risk_Percent,Timestamp,Parameter,Value,Unit');
+  for (final m in farm.metrics) {
+    buffer.writeln(
+      '"${farm.name}","${farm.status.label}",${forecast.riskPercent},"$now","${m.title}","${m.displayValue}","${m.unit}"',
+    );
   }
+
+  final csvContent = buffer.toString();
+  final fileName = '${farm.name.replaceAll(' ', '_')}_Telemetry.csv';
+
+  if (kIsWeb) {
+    final bytes = Uint8List.fromList(utf8.encode(csvContent));
+    await Share.shareXFiles([
+      XFile.fromData(bytes, name: fileName, mimeType: 'text/csv'),
+    ]);
+    return;
+  }
+
+  final tempDir = await getTemporaryDirectory();
+  final file = File('${tempDir.path}/$fileName');
+  await file.writeAsString(csvContent, encoding: utf8);
+
+  await Share.shareXFiles(
+    [XFile(file.path)],
+    subject: '${farm.name} Telemetry CSV',
+  );
+}
 
   static pw.TableRow _row(List<String> cells, {bool header = false}) {
     return pw.TableRow(

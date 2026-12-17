@@ -98,7 +98,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
   BoxDecoration _cardDecoration() {
     return BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
       boxShadow: [
         BoxShadow(
           color: _navy.withValues(alpha: 0.22),
@@ -111,59 +111,61 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
   }
 
   Future<void> _exportPdf() async {
-  if (_exporting) return;
-  showModalBottomSheet(
-    context: context,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
-    builder: (ctx) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Export ${widget.farm.name} Report',
-              style: const TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold, color: _navy),
-            ),
-            const SizedBox(height: 12),
-            ListTile(
-              leading: const Icon(Icons.picture_as_pdf_rounded, color: _blue),
-              title: const Text('Download PDF Report'),
-              subtitle: const Text('Includes sensor readings, algal risk & AI plan'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                setState(() => _exporting = true);
-                try {
-                  await PdfReportService.exportFarmReport(widget.farm);
-                } finally {
-                  if (mounted) setState(() => _exporting = false);
-                }
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.table_chart_rounded, color: Colors.green),
-              title: const Text('Export Raw CSV'),
-              subtitle: const Text('Spreadsheet-ready telemetry log'),
-              onTap: () async {
-                Navigator.pop(ctx);
-                setState(() => _exporting = true);
-                try {
-                  await PdfReportService.exportFarmCsv(widget.farm);
-                } finally {
-                  if (mounted) setState(() => _exporting = false);
-                }
-              },
-            ),
-          ],
+    if (_exporting) return;
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Export ${widget.farm.name} Report',
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold, color: _navy),
+              ),
+              const SizedBox(height: 12),
+              ListTile(
+                leading: const Icon(Icons.picture_as_pdf_rounded, color: _blue),
+                title: const Text('Download PDF Report'),
+                subtitle:
+                    const Text('Includes sensor readings, algal risk & AI plan'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  setState(() => _exporting = true);
+                  try {
+                    await PdfReportService.exportFarmReport(widget.farm);
+                  } finally {
+                    if (mounted) setState(() => _exporting = false);
+                  }
+                },
+              ),
+              ListTile(
+                leading:
+                    const Icon(Icons.table_chart_rounded, color: Colors.green),
+                title: const Text('Export Raw CSV'),
+                subtitle: const Text('Spreadsheet-ready telemetry log'),
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  setState(() => _exporting = true);
+                  try {
+                    await PdfReportService.exportFarmCsv(widget.farm);
+                  } finally {
+                    if (mounted) setState(() => _exporting = false);
+                  }
+                },
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
-}
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -287,7 +289,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  status.message,
+                  widget.farm.statusMessage,
                   style: const TextStyle(fontSize: 13, color: _navy),
                 ),
                 const SizedBox(height: 4),
@@ -334,19 +336,28 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
   }
 
   Widget _sensorTile(SensorMetric metric) {
+    final Color sensorColor = metric.displayColor;
+
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.darkNavy.withValues(alpha: 0.10),
+            blurRadius: 10,
+            spreadRadius: 0,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(metric.icon, color: metric.color, size: 18),
+              Icon(metric.icon, color: sensorColor, size: 18),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
@@ -371,7 +382,7 @@ class _FarmDetailsScreenState extends State<FarmDetailsScreen> {
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: metric.color,
+                  color: sensorColor,
                 ),
                 children: [
                   TextSpan(
