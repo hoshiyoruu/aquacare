@@ -397,7 +397,7 @@ class _RiskGaugePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final strokeWidth = 18.0;
+    const strokeWidth = 18.0;
     final center = Offset(size.width / 2, size.height - 10);
     final radius = min(size.width / 2, size.height) - strokeWidth / 2;
     final rect = Rect.fromCircle(center: center, radius: radius);

@@ -2,18 +2,16 @@ import 'package:flutter/material.dart';
 import '../models/farm.dart';
 import '../widgets/water_background.dart';
 
-/// What the user entered. Returned to the previous screen on save.
+/// What the user entered. Returned to the previous screen as a request.
 class NewFarm {
   final String name;
   final String location;
-  final String deviceId;
   final String species;
   final Map<String, double?> thresholds;
 
   const NewFarm({
     required this.name,
     required this.location,
-    required this.deviceId,
     required this.species,
     required this.thresholds,
   });
@@ -30,7 +28,6 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _location = TextEditingController();
-  final _deviceId = TextEditingController();
   String? _species;
 
   static const _speciesList = ['Tilapia', 'Catfish', 'Shrimp'];
@@ -70,7 +67,6 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
   void dispose() {
     _name.dispose();
     _location.dispose();
-    _deviceId.dispose();
     for (final c in _limits.values) {
       c.dispose();
     }
@@ -87,7 +83,7 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
 
   double? _number(String key) => double.tryParse(_limits[key]!.text.trim());
 
-  void _save() {
+  void _sendRequest() {
     if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please check the highlighted fields.')),
@@ -95,13 +91,12 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
       return;
     }
 
-    // TODO: save to Firestore
+    // TODO: save to Firestore with status: 'pending' and empty device IDs
     Navigator.pop(
       context,
       NewFarm(
         name: _name.text.trim(),
         location: _location.text.trim(),
-        deviceId: _deviceId.text.trim(),
         species: _species!,
         thresholds: {for (final key in _keys) key: _number(key)},
       ),
@@ -114,8 +109,9 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: AppColors.darkNavy,
-        title: const Text('Add New Farm', 
-        style: TextStyle(fontWeight: FontWeight.bold),
+        title: const Text(
+          'Add New Farm',
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
       ),
       body: WaterBackground(
@@ -129,9 +125,16 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _card('Farm details', [
+                    Text(
+                      'Submit your farm details. An admin will link your sensors once approved.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey.shade700,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     _textField(_name, 'Farm / pond name'),
                     _textField(_location, 'Location'),
-                    _textField(_deviceId, 'Device ID'),
                     DropdownButtonFormField<String>(
                       decoration: _inputStyle('Species'),
                       items: [
@@ -147,7 +150,9 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
                     Text(
                       'Sample values. Please verify before use.',
                       style: TextStyle(
-                          fontSize: 12, color: Colors.grey.shade700),
+                        fontSize: 12,
+                        color: Colors.grey.shade700,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     _limitField('doMin', 'Min dissolved oxygen (mg/L)'),
@@ -161,8 +166,7 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
                       shape: const Border(),
                       maintainState: true,
                       children: [
-                        _range('ambientTempMin', 'ambientTempMax',
-                            'Air °C',
+                        _range('ambientTempMin', 'ambientTempMax', 'Air °C',
                             required: false),
                         _range('humidityMin', 'humidityMax', 'Humidity %',
                             required: false),
@@ -174,13 +178,13 @@ class _AddFarmScreenState extends State<AddFarmScreen> {
                   ]),
                   const SizedBox(height: 20),
                   FilledButton(
-                    onPressed: _save,
+                    onPressed: _sendRequest,
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.darkNavy,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),
-                    child: const Text('Save Farm'),
+                    child: const Text('Send Request'),
                   ),
                 ],
               ),
